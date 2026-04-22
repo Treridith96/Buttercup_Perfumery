@@ -189,18 +189,26 @@
                 <circle cx="12" cy="7" r="4" />
               </svg>
             </div>
-            <p class="profile-name mb-0">Not Signed In</p>
+
+            <!-- Show name if logged in, otherwise guest label -->
+            <p class="profile-name mb-0">{{ authUser ? authUser.name : 'Not Signed In' }}</p>
+
+            <!-- Links: enabled when logged in, disabled when not -->
             <div class="profile-links w-100">
               <a
                 href="#"
-                class="profile-link-disabled"
                 v-for="l in ['My Orders', 'Wishlist', 'Addresses', 'Settings']"
                 :key="l"
-                title="Sign in to access"
-                >{{ l }}</a
-              >
+                :class="{ 'profile-link-disabled': !authUser }"
+                :title="authUser ? '' : 'Sign in to access'"
+              >{{ l }}</a>
             </div>
-            <button class="checkout-btn w-100" @click="goToAuth">
+
+            <!-- Sign Out when logged in, Sign In when not -->
+            <button v-if="authUser" class="checkout-btn w-100" @click="logout">
+              Sign Out
+            </button>
+            <button v-else class="checkout-btn w-100" @click="goToAuth">
               Sign In / Register
             </button>
           </div>
@@ -217,7 +225,10 @@
     />
 
     <!-- ── Auth Page ── -->
-    <AuthPage v-if="activeNav === 'auth'" />
+    <AuthPage
+      v-if="activeNav === 'auth'"
+      @auth-changed="onAuthChanged"
+    />
 
     <!-- ── Shop Page ── -->
     <ShopPage
@@ -257,7 +268,7 @@
                 <button class="cta-primary" @click="activeNav = 'shop'">
                   Explore Collection
                 </button>
-                <button class="cta-ghost">Our Story →</button>
+                <button class="cta-ghost" @click="activeNav = 'about'">Our Story →</button>
               </div>
             </div>
 
@@ -341,6 +352,7 @@
           </div>
         </div>
       </section>
+
       <!-- ── Testimonials ── -->
       <section class="py-5 testimonials">
         <div class="container-xl">
@@ -399,8 +411,8 @@
             </div>
           </div>
         </div>
-      </section> </template
-    ><!-- end frontpage -->
+      </section>
+    </template><!-- end frontpage -->
 
     <!-- ── Footer ── -->
     <footer class="footer pt-5 pb-4">
@@ -416,60 +428,14 @@
               nature.
             </p>
             <div class="d-flex gap-3 mt-3">
-              <a
-                href="https://www.instagram.com/"
-                target="_blank"
-                class="social-link"
-                title="Instagram"
-              >
-                <svg
-                  width="18"
-                  height="18"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="1.5"
-                >
-                  <rect x="2" y="2" width="20" height="20" rx="5" ry="5" />
-                  <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z" />
-                  <line x1="17.5" y1="6.5" x2="17.51" y2="6.5" />
-                </svg>
+              <a href="https://www.instagram.com/" target="_blank" class="social-link" title="Instagram">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="2" width="20" height="20" rx="5" ry="5" /><path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z" /><line x1="17.5" y1="6.5" x2="17.51" y2="6.5" /></svg>
               </a>
-              <a
-                href="https://www.facebook.com/"
-                target="_blank"
-                class="social-link"
-                title="Facebook"
-              >
-                <svg
-                  width="18"
-                  height="18"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="1.5"
-                >
-                  <path
-                    d="M18 2h-3a5 5 0 0 0-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 0 1 1-1h3z"
-                  />
-                </svg>
+              <a href="https://www.facebook.com/" target="_blank" class="social-link" title="Facebook">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M18 2h-3a5 5 0 0 0-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 0 1 1-1h3z" /></svg>
               </a>
-              <a
-                href="https://www.tiktok.com/"
-                target="_blank"
-                class="social-link"
-                title="TikTok"
-              >
-                <svg
-                  width="18"
-                  height="18"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="1.5"
-                >
-                  <path d="M9 12a4 4 0 1 0 4 4V4a5 5 0 0 0 5 5" />
-                </svg>
+              <a href="https://www.tiktok.com/" target="_blank" class="social-link" title="TikTok">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M9 12a4 4 0 1 0 4 4V4a5 5 0 0 0 5 5" /></svg>
               </a>
             </div>
           </div>
@@ -478,25 +444,17 @@
               <div class="col-6 col-md-4">
                 <div class="fl-group d-flex flex-column gap-2">
                   <h4>Shop</h4>
-                  <a href="#" @click.prevent="activeNav = 'shop'"
-                    >All Fragrances</a
-                  >
-                  <a href="#" @click.prevent="activeNav = 'shop'"
-                    >Collections</a
-                  >
+                  <a href="#" @click.prevent="activeNav = 'shop'">All Fragrances</a>
+                  <a href="#" @click.prevent="activeNav = 'shop'">Collections</a>
                 </div>
               </div>
               <div class="col-6 col-md-4">
                 <div class="fl-group d-flex flex-column gap-2">
                   <h4>Company</h4>
                   <a href="#" @click.prevent="activeNav = 'about'">Our Story</a>
-                  <a href="https://www.facebook.com/" target="_blank"
-                    >Facebook</a
-                  >
+                  <a href="https://www.facebook.com/" target="_blank">Facebook</a>
                   <a href="https://www.tiktok.com/" target="_blank">TikTok</a>
-                  <a href="https://www.instagram.com/" target="_blank"
-                    >Instagram</a
-                  >
+                  <a href="https://www.instagram.com/" target="_blank">Instagram</a>
                 </div>
               </div>
               <div class="col-6 col-md-4">
@@ -504,17 +462,13 @@
                   <h4>Help</h4>
                   <a href="#" @click.prevent="showFaq = true">FAQ</a>
                   <a href="mailto:hello@buttercup.hu">Contact</a>
-                  <a href="#" @click.prevent="showPrivacy = true"
-                    >Privacy Policy</a
-                  >
+                  <a href="#" @click.prevent="showPrivacy = true">Privacy Policy</a>
                 </div>
               </div>
             </div>
           </div>
         </div>
-        <div
-          class="pt-4 d-flex flex-column flex-sm-row justify-content-between align-items-center gap-3"
-        >
+        <div class="pt-4 d-flex flex-column flex-sm-row justify-content-between align-items-center gap-3">
           <p class="footer-copy mb-0">© 2026 Buttercup. All rights reserved.</p>
         </div>
       </div>
@@ -522,53 +476,20 @@
 
     <!-- ── FAQ Modal ── -->
     <transition name="fade-tab">
-      <div
-        class="modal-backdrop-simple"
-        v-if="showFaq"
-        @click.self="showFaq = false"
-      >
+      <div class="modal-backdrop-simple" v-if="showFaq" @click.self="showFaq = false">
         <div class="simple-modal">
-          <div
-            class="simple-modal-header d-flex justify-content-between align-items-center mb-4"
-          >
+          <div class="simple-modal-header d-flex justify-content-between align-items-center mb-4">
             <h3 class="drawer-title mb-0">Frequently Asked Questions</h3>
             <button class="icon-btn" @click="showFaq = false">
-              <svg
-                width="20"
-                height="20"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.5"
-              >
-                <line x1="18" y1="6" x2="6" y2="18" />
-                <line x1="6" y1="6" x2="18" y2="18" />
-              </svg>
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg>
             </button>
           </div>
           <div class="faq-list">
-            <div
-              class="faq-item"
-              v-for="faq in faqs"
-              :key="faq.q"
-              @click="faq.open = !faq.open"
-            >
-              <div
-                class="faq-q d-flex justify-content-between align-items-center"
-              >
+            <div class="faq-item" v-for="faq in faqs" :key="faq.q" @click="faq.open = !faq.open">
+              <div class="faq-q d-flex justify-content-between align-items-center">
                 <span>{{ faq.q }}</span>
-                <svg
-                  width="14"
-                  height="14"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2"
-                  :style="{
-                    transform: faq.open ? 'rotate(180deg)' : 'rotate(0)',
-                    transition: 'transform .2s',
-                  }"
-                >
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                  :style="{ transform: faq.open ? 'rotate(180deg)' : 'rotate(0)', transition: 'transform .2s' }">
                   <polyline points="6 9 12 15 18 9" />
                 </svg>
               </div>
@@ -581,59 +502,27 @@
 
     <!-- ── Privacy Policy Modal ── -->
     <transition name="fade-tab">
-      <div
-        class="modal-backdrop-simple"
-        v-if="showPrivacy"
-        @click.self="showPrivacy = false"
-      >
+      <div class="modal-backdrop-simple" v-if="showPrivacy" @click.self="showPrivacy = false">
         <div class="simple-modal">
-          <div
-            class="simple-modal-header d-flex justify-content-between align-items-center mb-4"
-          >
+          <div class="simple-modal-header d-flex justify-content-between align-items-center mb-4">
             <h3 class="drawer-title mb-0">Privacy Policy</h3>
             <button class="icon-btn" @click="showPrivacy = false">
-              <svg
-                width="20"
-                height="20"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.5"
-              >
-                <line x1="18" y1="6" x2="6" y2="18" />
-                <line x1="6" y1="6" x2="18" y2="18" />
-              </svg>
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg>
             </button>
           </div>
           <div class="privacy-content">
             <p class="privacy-section-title">1. Data Controller</p>
             <p>Buttercup Ltd. — hello@buttercup.hu</p>
             <p class="privacy-section-title">2. Data Collected</p>
-            <p>
-              When placing an order, we collect your name, email address,
-              shipping address, and payment details solely to fulfil your order.
-            </p>
+            <p>When placing an order, we collect your name, email address, shipping address, and payment details solely to fulfil your order.</p>
             <p class="privacy-section-title">3. Use of Data</p>
-            <p>
-              Your data is used exclusively for order processing, delivery, and
-              customer support. It is never shared with third parties.
-            </p>
+            <p>Your data is used exclusively for order processing, delivery, and customer support. It is never shared with third parties.</p>
             <p class="privacy-section-title">4. Cookies</p>
-            <p>
-              Our website uses cookies to improve your browsing experience.
-              Accepting cookies is optional, though some features may be
-              unavailable without them.
-            </p>
+            <p>Our website uses cookies to improve your browsing experience. Accepting cookies is optional, though some features may be unavailable without them.</p>
             <p class="privacy-section-title">5. Your Rights</p>
-            <p>
-              You have the right to access, modify, or request deletion of your
-              personal data. Please contact us at hello@buttercup.hu.
-            </p>
+            <p>You have the right to access, modify, or request deletion of your personal data. Please contact us at hello@buttercup.hu.</p>
             <p class="privacy-section-title">6. Contact</p>
-            <p>
-              For any privacy-related enquiries, please reach out at
-              hello@buttercup.hu.
-            </p>
+            <p>For any privacy-related enquiries, please reach out at hello@buttercup.hu.</p>
           </div>
         </div>
       </div>
@@ -642,25 +531,14 @@
     <!-- ── Cookies Popup ── -->
     <transition name="cookie-slide">
       <div class="cookie-banner" v-if="showCookies">
-        <div
-          class="cookie-inner d-flex flex-column flex-sm-row align-items-start align-items-sm-center gap-3"
-        >
+        <div class="cookie-inner d-flex flex-column flex-sm-row align-items-start align-items-sm-center gap-3">
           <span class="cookie-icon">🍪</span>
           <p class="cookie-text mb-0 flex-grow-1">
             We use cookies to enhance your browsing experience.
-            <a
-              href="#"
-              @click.prevent="
-                showPrivacy = true;
-                showCookies = false;
-              "
-              >Privacy Policy</a
-            >
+            <a href="#" @click.prevent="showPrivacy = true; showCookies = false;">Privacy Policy</a>
           </p>
           <div class="d-flex gap-2 flex-shrink-0">
-            <button class="cookie-decline" @click="showCookies = false">
-              Decline
-            </button>
+            <button class="cookie-decline" @click="showCookies = false">Decline</button>
             <button class="cookie-accept" @click="acceptCookies">Accept</button>
           </div>
         </div>
@@ -670,14 +548,17 @@
 </template>
 
 <script>
-import ShopPage from "./components/ShopPage.vue";
+import ShopPage  from "./components/ShopPage.vue";
 import AboutPage from "./components/AboutPage.vue";
-import AuthPage from "./components/AuthPage.vue";
+import AuthPage  from "./components/AuthPage.vue";
 import OrderPage from "./components/OrderPage.vue";
+
+const API = 'http://localhost:8000/api';
 
 export default {
   name: "App",
   components: { ShopPage, AboutPage, AuthPage, OrderPage },
+
   data() {
     return {
       isScrolled: false,
@@ -686,7 +567,6 @@ export default {
       cartOpen: false,
       profileOpen: false,
       mobileMenuOpen: false,
-      hoveredProduct: null,
       email: "",
       subscribed: false,
       cartItems: [],
@@ -694,171 +574,72 @@ export default {
       showFaq: false,
       showPrivacy: false,
 
+      // Auth state
+      authUser: null,
+
       faqs: [
-        {
-          q: "What are the ingredients?",
-          a: "All our fragrances are made with natural botanical ingredients carefully sourced from selected suppliers. All formulas are vegan and cruelty-free.",
-          open: false,
-        },
-        {
-          q: "How long does shipping take?",
-          a: "Standard delivery takes 3–5 business days, express delivery 1–2 business days. Free shipping is available on orders over €150 within the EU.",
-          open: false,
-        },
-        {
-          q: "Can I return a product?",
-          a: "Yes, you may return an unopened product within 14 days of delivery. Return shipping costs are borne by the customer, except in the case of a defective item.",
-          open: false,
-        },
-        {
-          q: "How should I store my fragrance?",
-          a: "Store your fragrance in a cool, dark place away from direct sunlight and heat. Properly stored, it will retain its character for 3–5 years.",
-          open: false,
-        },
-        {
-          q: "Are sample sizes available?",
-          a: "Yes! We offer small discovery sizes in our shop so you can experience a fragrance before committing to a full bottle.",
-          open: false,
-        },
+        { q: "What are the ingredients?",       a: "All our fragrances are made with natural botanical ingredients carefully sourced from selected suppliers. All formulas are vegan and cruelty-free.", open: false },
+        { q: "How long does shipping take?",     a: "Standard delivery takes 3–5 business days, express delivery 1–2 business days. Free shipping is available on orders over €150 within the EU.", open: false },
+        { q: "Can I return a product?",          a: "Yes, you may return an unopened product within 14 days of delivery. Return shipping costs are borne by the customer, except in the case of a defective item.", open: false },
+        { q: "How should I store my fragrance?", a: "Store your fragrance in a cool, dark place away from direct sunlight and heat. Properly stored, it will retain its character for 3–5 years.", open: false },
+        { q: "Are sample sizes available?",      a: "Yes! We offer small discovery sizes in our shop so you can experience a fragrance before committing to a full bottle.", open: false },
       ],
 
       navItems: [
-        { key: "main", label: "Frontpage" },
-        { key: "shop", label: "Shop" },
+        { key: "main",  label: "Frontpage" },
+        { key: "shop",  label: "Shop" },
         { key: "about", label: "About" },
       ],
 
-      bottleFlip: [],
-
       featureCards: [
-        { icon: "🌹", name: "Rose de Mai", origin: "Morocco" },
-        { icon: "🌲", name: "Atlas Cedar", origin: "Morocco" },
-        { icon: "🍋", name: "Bergamot", origin: "Calabria, Italy" },
-        { icon: "🪷", name: "Iris Pallida", origin: "Florence, Italy" },
+        { icon: "🌹", name: "Rose de Mai",   origin: "Morocco" },
+        { icon: "🌲", name: "Atlas Cedar",   origin: "Morocco" },
+        { icon: "🍋", name: "Bergamot",      origin: "Calabria, Italy" },
+        { icon: "🪷", name: "Iris Pallida",  origin: "Florence, Italy" },
       ],
 
       products: [
         {
-          id: 1,
-          name: "Forêt Profonde",
-          shortName: "FP",
-          family: "Woody · Mossy",
+          id: 1, name: "Forêt Profonde", shortName: "FP", family: "Woody · Mossy",
           desc: "Vetiver, Atlas cedarwood, and oakmoss. A walk through ancient forest after rain.",
-          price: 185,
-          category: 7,
-          volume: "50ml EDP",
-          notes: ["🌿 Vetiver", "🪵 Cedar", "🌱 Oakmoss"],
-          bgColor: "linear-gradient(135deg,#c5c9b0,#9c9f88)",
-          bottleColor: "#7a7d5e",
-          liquidColor: "#5a5c3a",
-          capColor: "#4a4c2a",
-          color: "#9C9F88",
-          icon: "🌿",
+          price: 185, volume: "50ml EDP", notes: ["🌿 Vetiver", "🪵 Cedar", "🌱 Oakmoss"],
+          bgColor: "linear-gradient(135deg,#c5c9b0,#9c9f88)", bottleColor: "#7a7d5e",
+          liquidColor: "#5a5c3a", capColor: "#4a4c2a", color: "#9C9F88", icon: "🌿",
         },
         {
-          id: 2,
-          name: "Terra Bruciata",
-          shortName: "TB",
-          family: "Earthy · Spicy",
+          id: 2, name: "Terra Bruciata", shortName: "TB", family: "Earthy · Spicy",
           desc: "Burnt sienna clay, labdanum, cardamom. The warmth of sun-baked earth.",
-          price: 210,
-          volume: "50ml EDP",
-          rating: 4.8,
-          notes: ["🌶 Cardamom", "🍂 Labdanum", "🪨 Amber"],
-          bgColor: "linear-gradient(135deg,#c8896a,#a4623e)",
-          bottleColor: "#8c4a2a",
-          liquidColor: "#7a3a1a",
-          capColor: "#5a2a0a",
-          color: "#A4623E",
-          icon: "🌶",
+          price: 210, volume: "50ml EDP", rating: 4.8, notes: ["🌶 Cardamom", "🍂 Labdanum", "🪨 Amber"],
+          bgColor: "linear-gradient(135deg,#c8896a,#a4623e)", bottleColor: "#8c4a2a",
+          liquidColor: "#7a3a1a", capColor: "#5a2a0a", color: "#A4623E", icon: "🌶",
         },
         {
-          id: 3,
-          name: "Lumière Fauve",
-          shortName: "LF",
-          family: "Floral · Golden",
+          id: 3, name: "Lumière Fauve", shortName: "LF", family: "Floral · Golden",
           desc: "Mimosa, golden iris, and warm musk. Afternoon light through gauze curtains.",
-          price: 165,
-          volume: "50ml EDP",
-          rating: 4.7,
-          notes: ["🌼 Mimosa", "🪷 Iris", "✨ Musk"],
-          bgColor: "linear-gradient(135deg,#e8d5b0,#cfb586)",
-          bottleColor: "#b89560",
-          liquidColor: "#a08040",
-          capColor: "#7a6030",
-          color: "#CFB586",
-          icon: "🌼",
+          price: 165, volume: "50ml EDP", rating: 4.7, notes: ["🌼 Mimosa", "🪷 Iris", "✨ Musk"],
+          bgColor: "linear-gradient(135deg,#e8d5b0,#cfb586)", bottleColor: "#b89560",
+          liquidColor: "#a08040", capColor: "#7a6030", color: "#CFB586", icon: "🌼",
         },
         {
-          id: 4,
-          name: "Silence Blanc",
-          shortName: "SB",
-          family: "Clean · Powdery",
+          id: 4, name: "Silence Blanc", shortName: "SB", family: "Clean · Powdery",
           desc: "White musk, rice powder, and neroli. The scent of nothing and everything.",
-          price: 145,
-          volume: "50ml EDP",
-          rating: 4.9,
-          notes: ["🌸 Neroli", "🕊 Musk", "🌾 Rice"],
-          bgColor: "linear-gradient(135deg,#f5f0e5,#ede5d0)",
-          bottleColor: "#d5cdb8",
-          liquidColor: "#c0b89a",
-          capColor: "#a09878",
-          color: "#F2EDDE",
-          icon: "🌸",
+          price: 145, volume: "50ml EDP", rating: 4.9, notes: ["🌸 Neroli", "🕊 Musk", "🌾 Rice"],
+          bgColor: "linear-gradient(135deg,#f5f0e5,#ede5d0)", bottleColor: "#d5cdb8",
+          liquidColor: "#c0b89a", capColor: "#a09878", color: "#F2EDDE", icon: "🌸",
         },
       ],
 
       testimonials: [
-        {
-          id: 1,
-          text: "Forêt Profonde is the most transportive scent I've ever worn. I feel like I'm wandering through an ancient forest every time.",
-          name: "Margot L.",
-          product: "Forêt Profonde",
-          initial: "M",
-          color: "#9c9f88",
-        },
-        {
-          id: 2,
-          text: "The packaging alone is a work of art. Terra Bruciata has become my signature and I get compliments everywhere I go.",
-          name: "Thomas B.",
-          product: "Terra Bruciata",
-          initial: "T",
-          color: "#a4623e",
-        },
-        {
-          id: 3,
-          text: "Finally a brand that feels considered from start to finish. Silence Blanc is ethereal — impossible to describe, impossible to forget.",
-          name: "Anaïs V.",
-          product: "Silence Blanc",
-          initial: "A",
-          color: "#cfb586",
-        },
-      ],
-
-      footerLinks: [
-        {
-          title: "Shop",
-          links: ["All Fragrances", "Collections"],
-        },
-        {
-          title: "Company",
-          links: ["Our Story", "Facebook", "TikTok", "Instagram"],
-        },
-        {
-          title: "Help",
-          links: ["FAQ", "Contact", "Privacy Policy"],
-        },
+        { id: 1, text: "Forêt Profonde is the most transportive scent I've ever worn. I feel like I'm wandering through an ancient forest every time.", name: "Margot R.", product: "Forêt Profonde", initial: "M", color: "#9c9f88" },
+        { id: 2, text: "The packaging alone is a work of art. Terra Bruciata has become my signature and I get compliments everywhere I go.", name: "Thomas B.", product: "Terra Bruciata", initial: "T", color: "#a4623e" },
+        { id: 3, text: "Finally a brand that feels considered from start to finish. Silence Blanc is ethereal — impossible to describe, impossible to forget.", name: "Anaïs V.", product: "Silence Blanc", initial: "A", color: "#cfb586" },
       ],
     };
   },
 
   computed: {
-    cartCount() {
-      return this.cartItems.length;
-    },
-    cartTotal() {
-      return this.cartItems.reduce((s, i) => s + i.price, 0);
-    },
+    cartCount() { return this.cartItems.length; },
+    cartTotal()  { return this.cartItems.reduce((s, i) => s + i.price, 0); },
   },
 
   mounted() {
@@ -866,10 +647,24 @@ export default {
     if (localStorage.getItem("cookiesAccepted")) {
       this.showCookies = false;
     }
+
+    // Restore auth state from stored token on page load
+    const token = localStorage.getItem('auth_token');
+    if (token) {
+      fetch(`${API}/me`, {
+        headers: {
+          'Accept': 'application/json',
+          'Authorization': `Bearer ${token}`,
+        },
+      })
+        .then(r => r.json())
+        .then(d => { if (d.user) this.authUser = d.user; })
+        .catch(() => localStorage.removeItem('auth_token'));
+    }
   },
+
   beforeUnmount() {
     window.removeEventListener("scroll", this.handleScroll);
-    clearInterval(this.carouselTimer);
   },
 
   methods: {
@@ -897,25 +692,41 @@ export default {
       this.prevNav = this.activeNav;
       this.activeNav = "order";
     },
-    toggleSearch() {},
     addToCart(p) {
       this.cartItems.push({ ...p });
       this.cartOpen = true;
     },
     removeFromCart(id) {
-      const i = this.cartItems.findIndex((x) => x.id === id);
+      const i = this.cartItems.findIndex(x => x.id === id);
       if (i !== -1) this.cartItems.splice(i, 1);
     },
-    scrollToProducts() {
-      document
-        .getElementById("products")
-        ?.scrollIntoView({ behavior: "smooth" });
-    },
     subscribe() {
-      if (this.email) {
-        this.subscribed = true;
-        this.email = "";
+      if (this.email) { this.subscribed = true; this.email = ""; }
+    },
+
+    // Called when AuthPage emits auth-changed after login or register
+    onAuthChanged({ user }) {
+      this.authUser = user;
+      this.activeNav = 'main';
+    },
+
+    // Sign the user out and clear the stored token
+    async logout() {
+      const token = localStorage.getItem('auth_token');
+      try {
+        await fetch(`${API}/logout`, {
+          method: 'POST',
+          headers: {
+            'Accept': 'application/json',
+            'Authorization': `Bearer ${token}`,
+          },
+        });
+      } catch {
+        // If the server is unreachable, still clear local state
       }
+      localStorage.removeItem('auth_token');
+      this.authUser = null;
+      this.profileOpen = false;
     },
   },
 };

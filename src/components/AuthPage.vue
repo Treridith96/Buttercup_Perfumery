@@ -15,23 +15,27 @@
             <button
               class="auth-tab flex-grow-1"
               :class="{ active: activeTab === 'login' }"
-              @click="activeTab = 'login'"
-            >
-              Sign In
-            </button>
+              @click="activeTab = 'login'; clearMessages()"
+            >Sign In</button>
             <button
               class="auth-tab flex-grow-1"
               :class="{ active: activeTab === 'register' }"
-              @click="activeTab = 'register'"
-            >
-              Register
-            </button>
+              @click="activeTab = 'register'; clearMessages()"
+            >Register</button>
           </div>
 
-          <!-- ── Login Form ── -->
           <transition name="fade-tab" mode="out-in">
+
+            <!-- ── Login Form ── -->
             <div class="auth-form" key="login" v-if="activeTab === 'login'">
               <p class="auth-eyebrow text-center mb-4">Welcome back</p>
+
+              <!-- Server error -->
+              <div class="auth-success mb-4" v-if="serverError"
+                style="border-color:#c0392b; background:rgba(192,57,43,0.06)">
+                <span class="success-icon" style="color:#c0392b">✕</span>
+                <p class="mt-2 mb-0" style="color:#c0392b">{{ serverError }}</p>
+              </div>
 
               <div class="form-group mb-4">
                 <label class="form-label-custom">Email address</label>
@@ -71,17 +75,26 @@
                 <label for="rememberMe" class="remember-label">Remember me</label>
               </div>
 
-              <button class="checkout-btn w-100 mb-4" @click="submitLogin">Sign In</button>
+              <button class="checkout-btn w-100 mb-4" :disabled="loading" @click="submitLogin">
+                {{ loading ? 'Signing in…' : 'Sign In' }}
+              </button>
 
               <p class="auth-switch text-center">
                 Don't have an account?
-                <a href="#" @click.prevent="activeTab = 'register'">Register here</a>
+                <a href="#" @click.prevent="activeTab = 'register'; clearMessages()">Register here</a>
               </p>
             </div>
 
             <!-- ── Register Form ── -->
             <div class="auth-form" key="register" v-else>
               <p class="auth-eyebrow text-center mb-4">Create your account</p>
+
+              <!-- Server error -->
+              <div class="auth-success mb-4" v-if="serverError"
+                style="border-color:#c0392b; background:rgba(192,57,43,0.06)">
+                <span class="success-icon" style="color:#c0392b">✕</span>
+                <p class="mt-2 mb-0" style="color:#c0392b">{{ serverError }}</p>
+              </div>
 
               <div class="row g-3 mb-3">
                 <div class="col-6">
@@ -136,7 +149,6 @@
                   </button>
                 </div>
                 <p class="field-error" v-if="registerErrors.password">{{ registerErrors.password }}</p>
-                <!-- Password strength -->
                 <div class="strength-bar mt-2" v-if="register.password">
                   <div
                     class="strength-fill"
@@ -165,18 +177,21 @@
                 <p class="field-error" v-if="registerErrors.confirm">{{ registerErrors.confirm }}</p>
               </div>
 
-              <div class="d-flex align-items-start gap-2 mb-4">
+              <div class="d-flex align-items-start gap-2 mb-2">
                 <input type="checkbox" id="agreeTerms" v-model="register.agreed" class="auth-checkbox mt-1" />
                 <label for="agreeTerms" class="remember-label">
                   I agree to the <a href="#">Terms of Service</a> and <a href="#">Privacy Policy</a>
                 </label>
               </div>
+              <p class="field-error mb-4" v-if="registerErrors.agreed">You must agree to the terms.</p>
 
-              <button class="checkout-btn w-100 mb-4" @click="submitRegister">Create Account</button>
+              <button class="checkout-btn w-100 mb-4" :disabled="loading" @click="submitRegister">
+                {{ loading ? 'Creating account…' : 'Create Account' }}
+              </button>
 
               <p class="auth-switch text-center">
                 Already have an account?
-                <a href="#" @click.prevent="activeTab = 'login'">Sign in here</a>
+                <a href="#" @click.prevent="activeTab = 'login'; clearMessages()">Sign in here</a>
               </p>
             </div>
           </transition>
@@ -196,95 +211,157 @@
 </template>
 
 <script>
+const API = 'http://localhost:8000/api';
+
+// Attach Bearer token to every request if one is stored
+async function apiFetch(path, options = {}) {
+  const token = localStorage.getItem('auth_token');
+  const headers = {
+    'Content-Type': 'application/json',
+    'Accept': 'application/json',
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    ...(options.headers ?? {}),
+  };
+  return fetch(`${API}${path}`, { ...options, headers });
+}
+
 export default {
   name: 'AuthPage',
-  emits: ['go-back'],
+  emits: ['auth-changed'],
+
   data() {
     return {
       activeTab: 'login',
-      showLoginPassword: false,
-      showRegPassword: false,
-      showRegConfirm: false,
+      loading: false,
+      serverError: '',
       successMessage: '',
+
+      showLoginPassword: false,
+      showRegPassword:   false,
+      showRegConfirm:    false,
 
       login: { email: '', password: '', remember: false },
       loginErrors: {},
 
-      register: { firstName: '', lastName: '', name: this.firstName+this.lastName ,email: '', password: '', confirm: '', agreed: false },
+      register: { firstName: '', lastName: '', email: '', password: '', confirm: '', agreed: false },
       registerErrors: {},
     };
   },
+
   computed: {
     passwordStrength() {
       const p = this.register.password;
-      if (!p) return { pct: 0,fill:0, label: '', cls: '' };
+      if (!p) return { fill: 0, label: '', cls: '' };
       let score = 0;
-      if (p.length >= 8)          score++;
-      if (/[A-Z]/.test(p))        score++;
-      if (/[0-9]/.test(p))        score++;
-      if (/[^A-Za-z0-9]/.test(p)) score++;
+      if (p.length >= 8)           score++;
+      if (/[A-Z]/.test(p))         score++;
+      if (/[0-9]/.test(p))         score++;
+      if (/[^A-Za-z0-9]/.test(p))  score++;
       const map = [
-        { pct: 9,  label: 'Weak', fill:25,   cls: 'strength-weak' },
-        { pct: 11,  label: 'Fair', fill:50,    cls: 'strength-fair' },
-        { pct: 13,  label: 'Good', fill:75,   cls: 'strength-good' },
-        { pct: 18, label: 'Strong', fill:100,  cls: 'strength-strong' },
+        { fill: 25,  label: 'Weak',   cls: 'strength-weak'   },
+        { fill: 50,  label: 'Fair',   cls: 'strength-fair'   },
+        { fill: 75,  label: 'Good',   cls: 'strength-good'   },
+        { fill: 100, label: 'Strong', cls: 'strength-strong' },
       ];
-      return map[score - 1] || { pct: 8, label: 'Too short', cls: 'strength-weak' };
+      return map[score - 1] ?? { fill: 10, label: 'Too short', cls: 'strength-weak' };
     },
   },
+
   methods: {
-    submitLogin() {
-      this.loginErrors = {};
-      if (!this.login.email)    this.loginErrors.email    = 'Email is required.';
-      else if (!/\S+@\S+\.\S+/.test(this.login.email)) this.loginErrors.email = 'Please enter a valid email.';
-      if (!this.login.password) this.loginErrors.password = 'Password is required.';
-      if (Object.keys(this.loginErrors).length) return;
-      fetch("http://localhost:8000/api/login",{
-        method:"POST",
-        headers: {
-          "Content-type": "application/json",
-          "Accept": "application/json"
-        },
-        body: JSON.stringify({
-          email:this.login.email,
-          password: this.login.password 
-        })
-      })
-      .then(response => response.json())
-      .then(data => console.log(data))
-
-
-      this.successMessage = 'Signed in successfully. Welcome back!';
+    clearMessages() {
+      this.serverError    = '';
+      this.successMessage = '';
     },
-    submitRegister() {
+
+    async submitLogin() {
+      this.clearMessages();
+      this.loginErrors = {};
+
+      if (!this.login.email)
+        this.loginErrors.email = 'Email is required.';
+      else if (!/\S+@\S+\.\S+/.test(this.login.email))
+        this.loginErrors.email = 'Please enter a valid email.';
+      if (!this.login.password)
+        this.loginErrors.password = 'Password is required.';
+      if (Object.keys(this.loginErrors).length) return;
+
+      this.loading = true;
+      try {
+        const res  = await apiFetch('/login', {
+          method: 'POST',
+          body: JSON.stringify({
+            email:    this.login.email,
+            password: this.login.password,
+          }),
+        });
+        const data = await res.json();
+
+        if (!res.ok) {
+          this.serverError = data.errors?.email?.[0] ?? data.message ?? 'Login failed.';
+          return;
+        }
+
+        localStorage.setItem('auth_token', data.token);
+        this.successMessage = `Welcome back, ${data.user.name}!`;
+        this.$emit('auth-changed', { user: data.user });
+
+      } catch {
+        this.serverError = 'Could not reach the server. Please try again.';
+      } finally {
+        this.loading = false;
+      }
+    },
+
+    async submitRegister() {
+      this.clearMessages();
       this.registerErrors = {};
+
       if (!this.register.firstName) this.registerErrors.firstName = 'First name is required.';
       if (!this.register.lastName)  this.registerErrors.lastName  = 'Last name is required.';
       if (!this.register.email)     this.registerErrors.email     = 'Email is required.';
-      else if (!/\S+@\S+\.\S+/.test(this.register.email)) this.registerErrors.email = 'Please enter a valid email.';
+      else if (!/\S+@\S+\.\S+/.test(this.register.email))
+        this.registerErrors.email = 'Please enter a valid email.';
       if (!this.register.password)  this.registerErrors.password  = 'Password is required.';
-      else if (this.register.password.length < 8) this.registerErrors.password = 'Password must be at least 8 characters.';
-      if (this.register.password !== this.register.confirm) this.registerErrors.confirm = 'Passwords do not match.';
-      if (!this.register.agreed)    this.registerErrors.agreed    = true;
+      else if (this.register.password.length < 8)
+        this.registerErrors.password = 'Password must be at least 8 characters.';
+      if (this.register.password !== this.register.confirm)
+        this.registerErrors.confirm = 'Passwords do not match.';
+      if (!this.register.agreed) this.registerErrors.agreed = true;
       if (Object.keys(this.registerErrors).length) return;
 
-      fetch ("http://localhost:8000/api/register", {
-        method: "POST",
-        headers: {
-          "Content-type": "application/json",
-          "Accept": "application/json"
-        },
-        body: JSON.stringify({
-          name: this.register.firstName + this.register.lastName,
-          email: this.register.email,
-          password: this.register.password,
-          password_confirmation: this.register.confirm
+      this.loading = true;
+      try {
+        const res  = await apiFetch('/register', {
+          method: 'POST',
+          body: JSON.stringify({
+            name:                  `${this.register.firstName} ${this.register.lastName}`,
+            email:                 this.register.email,
+            password:              this.register.password,
+            password_confirmation: this.register.confirm,
+          }),
+        });
+        const data = await res.json();
 
-        })
-      })
-      .then(response => response.json())
-      .then(data => console.log(data))
-      this.successMessage = 'Account created! Welcome to Buttercup.';
+        if (!res.ok) {
+          if (data.errors) {
+            if (data.errors.email)    this.registerErrors.email    = data.errors.email[0];
+            if (data.errors.password) this.registerErrors.password = data.errors.password[0];
+            if (data.errors.name)     this.registerErrors.firstName = data.errors.name[0];
+          } else {
+            this.serverError = data.message ?? 'Registration failed.';
+          }
+          return;
+        }
+
+        localStorage.setItem('auth_token', data.token);
+        this.successMessage = `Welcome to Buttercup, ${data.user.name}!`;
+        this.$emit('auth-changed', { user: data.user });
+
+      } catch {
+        this.serverError = 'Could not reach the server. Please try again.';
+      } finally {
+        this.loading = false;
+      }
     },
   },
 };
