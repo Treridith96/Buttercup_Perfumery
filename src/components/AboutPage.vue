@@ -49,6 +49,27 @@
         </div>
       </div>
     </section>
+    <!-- ── Team / Founder ── -->
+    <section class="about-team py-5">
+      <div class="container-xl">
+        <div class="text-center mb-5">
+          <p class="section-eyebrow">— The People</p>
+          <h2 class="section-title">Behind the brand</h2>
+        </div>
+        <div class="row g-4 justify-content-center">
+          <div class="col-12 col-sm-6 col-lg-4" v-for="member in team" :key="member.name">
+            <div class="team-card text-center h-100">
+              <div class="team-avatar mx-auto mb-4" :style="{ background: member.color }">
+                <span>{{ member.initial }}</span>
+              </div>
+              <h4 class="team-name">{{ member.name }}</h4>
+              <p class="team-role">{{ member.role }}</p>
+              <p class="team-bio">{{ member.bio }}</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
 
     <!-- ── Story ── -->
     <section class="about-story">
@@ -79,28 +100,6 @@
               which means our carbon footprint is the smallest compared to competitors
               worldwide. Every product, every bottle, every decision is made with purpose.
             </p>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- ── Team / Founder ── -->
-    <section class="about-team py-5">
-      <div class="container-xl">
-        <div class="text-center mb-5">
-          <p class="section-eyebrow">— The People</p>
-          <h2 class="section-title">Behind the brand</h2>
-        </div>
-        <div class="row g-4 justify-content-center">
-          <div class="col-12 col-sm-6 col-lg-4" v-for="member in team" :key="member.name">
-            <div class="team-card text-center h-100">
-              <div class="team-avatar mx-auto mb-4" :style="{ background: member.color }">
-                <span>{{ member.initial }}</span>
-              </div>
-              <h4 class="team-name">{{ member.name }}</h4>
-              <p class="team-role">{{ member.role }}</p>
-              <p class="team-bio">{{ member.bio }}</p>
-            </div>
           </div>
         </div>
       </div>
