@@ -674,6 +674,7 @@ import ShopPage from "./components/ShopPage.vue";
 import AboutPage from "./components/AboutPage.vue";
 import AuthPage from "./components/AuthPage.vue";
 import OrderPage from "./components/OrderPage.vue";
+import analytics from "./analytics.js";
 
 export default {
   name: "App",
@@ -866,10 +867,28 @@ export default {
     if (localStorage.getItem("cookiesAccepted")) {
       this.showCookies = false;
     }
+    // Initial pageview + start time tracker for the first page
+    analytics.trackPageview("/" + this.activeNav);
+    this._stopTimeTracker = analytics.startTimeTracker("/" + this.activeNav);
+    // Heartbeat keeps this session in the "active now" bucket while the tab is visible.
+    this._stopHeartbeat = analytics.startHeartbeat();
   },
   beforeUnmount() {
     window.removeEventListener("scroll", this.handleScroll);
     clearInterval(this.carouselTimer);
+    if (this._stopTimeTracker) this._stopTimeTracker();
+    if (this._stopHeartbeat) this._stopHeartbeat();
+  },
+
+  watch: {
+    activeNav(newVal, oldVal) {
+      if (newVal === oldVal) return;
+      // Stop + flush timer for the previous "page"
+      if (this._stopTimeTracker) this._stopTimeTracker();
+      // Fire pageview for the new "page"
+      analytics.trackPageview("/" + newVal);
+      this._stopTimeTracker = analytics.startTimeTracker("/" + newVal);
+    },
   },
 
   methods: {
@@ -896,15 +915,26 @@ export default {
       this.cartOpen = false;
       this.prevNav = this.activeNav;
       this.activeNav = "order";
+      // Checkout intent (button click) — pageview for /order fires via watcher
+      analytics.trackClick(".checkout-btn", {
+        intent: "begin_checkout",
+        item_count: this.cartItems.length,
+        total: this.cartTotal,
+      });
     },
     toggleSearch() {},
     addToCart(p) {
       this.cartItems.push({ ...p });
       this.cartOpen = true;
+      analytics.trackAddToCart(p.id, { name: p.name, price: p.price });
     },
     removeFromCart(id) {
       const i = this.cartItems.findIndex((x) => x.id === id);
-      if (i !== -1) this.cartItems.splice(i, 1);
+      if (i !== -1) {
+        const removed = this.cartItems[i];
+        this.cartItems.splice(i, 1);
+        analytics.trackRemoveFromCart(id, { name: removed?.name });
+      }
     },
     scrollToProducts() {
       document

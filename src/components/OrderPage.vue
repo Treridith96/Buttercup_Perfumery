@@ -244,6 +244,8 @@
 </template>
 
 <script>
+import analytics from "../analytics.js";
+
 export default {
   name: 'OrderPage',
   emits: ['go-back'],
@@ -337,6 +339,17 @@ export default {
       }
       this.orderNumber = Math.floor(100000 + Math.random() * 900000).toString();
       this.orderPlaced = true;
+      // Completed checkout — powers the conversion funnel
+      analytics.trackCheckout({
+        order_number:    this.orderNumber,
+        item_count:      this.cartItems.length,
+        subtotal:        this.cartTotal,
+        discount:        this.discount,
+        shipping:        this.selectedShipping.price,
+        total:           this.orderTotal,
+        payment_method:  this.form.paymentMethod,
+        country:         this.form.country,
+      });
     },
   },
 };
