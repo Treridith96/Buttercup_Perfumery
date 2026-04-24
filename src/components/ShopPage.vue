@@ -94,7 +94,7 @@
               :key="product.id"
               :style="{ animationDelay: i * 0.07 + 's' }"
             >
-              <div class="product-card h-100 d-flex flex-column">
+              <div class="product-card h-100 d-flex flex-column" @mouseenter="onProductView(product)">
                 <div class="product-img" :style="{ background: product.bgColor }">
                   <div class="p-bottle">
                     <div class="pb-cap" :style="{ background: product.capColor }"></div>
@@ -138,6 +138,8 @@
 </template>
 
 <script>
+import analytics from "../analytics.js";
+
 export default {
   name: 'ShopPage',
   emits: ['add-to-cart'],
@@ -154,6 +156,7 @@ export default {
       maxPrice: 300,
       sortBy: 'default',
       filtersOpen: false,
+      viewedProductIds: new Set(),
     };
   },
   computed: {
@@ -194,6 +197,16 @@ export default {
       this.selectedFamilies = [];
       this.maxPrice = 300;
       this.sortBy = 'default';
+    },
+    onProductView(product) {
+      // Fire one pageview per product per session — powers "top products" aggregation
+      if (this.viewedProductIds.has(product.id)) return;
+      this.viewedProductIds.add(product.id);
+      analytics.trackPageview(
+        "/shop/" + product.id,
+        { name: product.name, family: product.family },
+        product.id
+      );
     },
   },
 };

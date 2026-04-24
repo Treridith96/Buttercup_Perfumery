@@ -189,19 +189,28 @@
                 <circle cx="12" cy="7" r="4" />
               </svg>
             </div>
-            <p class="profile-name mb-0">Not Signed In</p>
+            <p class="profile-name mb-0">
+              {{ currentUser ? currentUser.name : "Not Signed In" }}
+            </p>
             <div class="profile-links w-100">
               <a
                 href="#"
-                class="profile-link-disabled"
+                :class="{ 'profile-link-disabled': !currentUser }"
                 v-for="l in ['My Orders', 'Wishlist', 'Addresses', 'Settings']"
                 :key="l"
-                title="Sign in to access"
+                :title="currentUser ? '' : 'Sign in to access'"
                 >{{ l }}</a
               >
             </div>
-            <button class="checkout-btn w-100" @click="goToAuth">
+            <button
+              v-if="!currentUser"
+              class="checkout-btn w-100"
+              @click="goToAuth"
+            >
               Sign In / Register
+            </button>
+            <button v-else class="checkout-btn w-100" @click="signOut">
+              Sign Out
             </button>
           </div>
         </div>
@@ -217,7 +226,7 @@
     />
 
     <!-- ── Auth Page ── -->
-    <AuthPage v-if="activeNav === 'auth'" />
+    <AuthPage v-if="activeNav === 'auth'" @login-success="handleLoginSuccess" />
 
     <!-- ── Shop Page ── -->
     <ShopPage
@@ -257,7 +266,9 @@
                 <button class="cta-primary" @click="activeNav = 'shop'">
                   Explore Collection
                 </button>
-                <button class="cta-ghost">Our Story →</button>
+                <button class="cta-ghost" @click="activeNav = 'about'">
+                  Our Story →
+                </button>
               </div>
             </div>
 
@@ -417,7 +428,7 @@
             </p>
             <div class="d-flex gap-3 mt-3">
               <a
-                href="https://www.instagram.com/"
+                href="https://www.instagram.com/buttercup.perfumery"
                 target="_blank"
                 class="social-link"
                 title="Instagram"
@@ -494,7 +505,9 @@
                     >Facebook</a
                   >
                   <a href="https://www.tiktok.com/" target="_blank">TikTok</a>
-                  <a href="https://www.instagram.com/" target="_blank"
+                  <a
+                    href="https://www.instagram.com/buttercup.perfumery"
+                    target="_blank"
                     >Instagram</a
                   >
                 </div>
@@ -693,6 +706,7 @@ export default {
       showCookies: true,
       showFaq: false,
       showPrivacy: false,
+      currentUser: null,
 
       faqs: [
         {
@@ -812,7 +826,7 @@ export default {
         {
           id: 1,
           text: "Forêt Profonde is the most transportive scent I've ever worn. I feel like I'm wandering through an ancient forest every time.",
-          name: "Margot L.",
+          name: "Margot R.",
           product: "Forêt Profonde",
           initial: "M",
           color: "#9c9f88",
@@ -861,10 +875,38 @@ export default {
     },
   },
 
+  watch: {
+    cartItems: {
+      deep: true,
+      handler(val) {
+        // Only persist the cart when a user is signed in, keyed by their ID
+        if (this.currentUser) {
+          localStorage.setItem(
+            `cart_items:${this.currentUser.id}`,
+            JSON.stringify(val),
+          );
+        }
+      },
+    },
+  },
+
   mounted() {
     window.addEventListener("scroll", this.handleScroll);
     if (localStorage.getItem("cookiesAccepted")) {
       this.showCookies = false;
+    }
+    // Restore session if token exists
+    const token = localStorage.getItem("auth_token");
+    const user = localStorage.getItem("auth_user");
+    if (token && user) {
+      try {
+        this.currentUser = JSON.parse(user);
+        // Restore this user's cart
+        const savedCart = localStorage.getItem(
+          `cart_items:${this.currentUser.id}`,
+        );
+        if (savedCart) this.cartItems = JSON.parse(savedCart);
+      } catch {}
     }
   },
   beforeUnmount() {
@@ -910,6 +952,21 @@ export default {
       document
         .getElementById("products")
         ?.scrollIntoView({ behavior: "smooth" });
+    },
+    handleLoginSuccess(user) {
+      this.currentUser = user;
+      localStorage.setItem("auth_user", JSON.stringify(user));
+      // Load this user's saved cart, clearing whatever was there before
+      const savedCart = localStorage.getItem(`cart_items:${user.id}`);
+      this.cartItems = savedCart ? JSON.parse(savedCart) : [];
+      this.activeNav = "main";
+    },
+    signOut() {
+      this.currentUser = null;
+      this.cartItems = []; // clear in-memory cart
+      localStorage.removeItem("auth_token");
+      localStorage.removeItem("auth_user");
+      this.profileOpen = false;
     },
     subscribe() {
       if (this.email) {
