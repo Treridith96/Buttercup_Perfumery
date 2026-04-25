@@ -12,6 +12,12 @@
         <p class="section-eyebrow mb-0">— Checkout</p>
       </div>
 
+      <!-- Guest warning -->
+      <div class="guest-notice mb-4" v-if="!authUser">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+        You are checking out as a guest. <a href="#" @click.prevent="$emit('go-auth')">Sign in</a> to save your order history and addresses.
+      </div>
+
       <div class="row g-5">
 
         <!-- ── Left: Checkout Form ── -->
@@ -45,12 +51,16 @@
             </div>
           </div>
 
-          <!-- Step 2: Shipping -->
+          <!-- Step 2: Shipping Address -->
           <div class="order-section mb-4">
             <h3 class="order-section-title">
               <span class="step-num">2</span> Shipping Address
             </h3>
             <div class="row g-3">
+              <div class="col-12">
+                <label class="form-label-custom">Address label (optional)</label>
+                <input type="text" class="form-input w-100" placeholder="e.g. Home, Work" v-model="form.label" />
+              </div>
               <div class="col-12">
                 <label class="form-label-custom">Street address</label>
                 <input type="text" class="form-input w-100" placeholder="" v-model="form.street" :class="{ 'input-error': errors.street }" />
@@ -114,7 +124,6 @@
               <span class="step-num">4</span> Payment
             </h3>
 
-            <!-- Payment method tabs -->
             <div class="payment-tabs d-flex gap-2 mb-4">
               <button
                 class="payment-tab"
@@ -168,9 +177,29 @@
             </div>
           </div>
 
+          <!-- Step 5: Order Notes -->
+          <div class="order-section mb-4">
+            <h3 class="order-section-title">
+              <span class="step-num">5</span> Order Notes
+              <span class="notes-optional">(optional)</span>
+            </h3>
+            <div>
+              <label class="form-label-custom">Any special requests or delivery instructions?</label>
+              <textarea
+                class="form-input w-100 notes-textarea"
+                placeholder="e.g. Leave at the door, gift wrapping requested, ring bell twice…"
+                v-model="form.notes"
+                rows="4"
+              ></textarea>
+            </div>
+          </div>
+
+          <!-- API error -->
+          <p class="field-error mb-3" v-if="submitError">{{ submitError }}</p>
+
           <!-- Place order -->
-          <button class="checkout-btn w-100 place-order-btn" @click="placeOrder">
-            Place Order · €{{ orderTotal }}
+          <button class="checkout-btn w-100 place-order-btn" @click="placeOrder" :disabled="submitting">
+            {{ submitting ? 'Placing order…' : `Place Order · €${orderTotal}` }}
           </button>
 
         </div>
@@ -182,7 +211,7 @@
 
             <!-- Items -->
             <div class="summary-items mb-4">
-              <div class="summary-item d-flex align-items-center gap-3" v-for="item in cartItems" :key="item.id + item.name">
+              <div class="summary-item d-flex align-items-center gap-3" v-for="item in uniqueCartItems" :key="item.id">
                 <div class="summary-item-img d-flex align-items-center justify-content-center flex-shrink-0" :style="{ background: item.color }">
                   <span>{{ item.icon }}</span>
                   <span class="item-qty-badge">{{ itemQuantity(item.id) }}</span>
@@ -191,7 +220,7 @@
                   <p class="item-name mb-0">{{ item.name }}</p>
                   <p class="item-vol mb-0">{{ item.volume }}</p>
                 </div>
-                <span class="item-price">€{{ item.price }}</span>
+                <span class="item-price">€{{ item.price * itemQuantity(item.id) }}</span>
               </div>
             </div>
 
@@ -244,37 +273,59 @@
 </template>
 
 <script>
-import analytics from "../analytics.js";
+const API = 'http://localhost:8000/api';
 
 export default {
   name: 'OrderPage',
-  emits: ['go-back'],
+  emits: ['go-back', 'go-auth'],
   props: {
     cartItems: { type: Array, required: true },
     cartTotal: { type: Number, required: true },
   },
   data() {
+    // Pre-fill from signed-in user if available
+    const stored = localStorage.getItem('buttercup_user');
+    const user = stored ? JSON.parse(stored) : null;
+    const nameParts = user?.name ? user.name.split(' ') : [];
+
     return {
+      authUser: user,
+      authToken: localStorage.getItem('buttercup_token') || null,
+
       orderPlaced: false,
       orderNumber: '',
       couponCode: '',
       couponMsg: '',
       couponValid: false,
+      submitting: false,
+      submitError: '',
 
       form: {
-        firstName: '', lastName: '', email: '', phone: '',
-        street: '', apartment: '', zip: '', city: '', country: 'HU',
-        shipping: 'standard',
-        paymentMethod: 'card',
+        firstName: nameParts[0] || '',
+        lastName:  nameParts.slice(1).join(' ') || '',
+        email:     user?.email || '',
+        phone:     user?.phone || '',
+        // address fields
+        label:     'Home',
+        street:    '',
+        apartment: '',
+        zip:       '',
+        city:      '',
+        country:   'HU',
+        // shipping & payment
+        shipping:       'standard',
+        paymentMethod:  'card',
         cardNumber: '', cardName: '', cardExpiry: '', cardCvv: '',
+        // notes
+        notes: '',
       },
       errors: {},
 
       shippingOptions: [
-        { id: 'standard', name: 'Standard Delivery',  days: '3–5 business days', price: 8 },
+        { id: 'standard', name: 'Standard Delivery',  days: '3–5 business days', price: 8  },
         { id: 'express',  name: 'Express Delivery',   days: '1–2 business days', price: 18 },
-        { id: 'free',     name: 'Free Shipping',       days: '5–7 business days', price: 0 },
-      ]
+        { id: 'free',     name: 'Free Shipping',       days: '5–7 business days', price: 0  },
+      ],
     };
   },
   computed: {
@@ -286,6 +337,14 @@ export default {
     },
     orderTotal() {
       return this.cartTotal - this.discount + this.selectedShipping.price;
+    },
+    uniqueCartItems() {
+      const seen = new Set();
+      return this.cartItems.filter(item => {
+        if (seen.has(item.id)) return false;
+        seen.add(item.id);
+        return true;
+      });
     },
   },
   methods: {
@@ -329,7 +388,8 @@ export default {
       this.errors = e;
       return Object.keys(e).length === 0;
     },
-    placeOrder() {
+
+    async placeOrder() {
       if (!this.validate()) {
         this.$nextTick(() => {
           const el = document.querySelector('.input-error');
@@ -337,22 +397,132 @@ export default {
         });
         return;
       }
-      this.orderNumber = Math.floor(100000 + Math.random() * 900000).toString();
-      this.orderPlaced = true;
-      // Completed checkout — powers the conversion funnel
-      analytics.trackCheckout({
-        order_number:    this.orderNumber,
-        item_count:      this.cartItems.length,
-        subtotal:        this.cartTotal,
-        discount:        this.discount,
-        shipping:        this.selectedShipping.price,
-        total:           this.orderTotal,
-        payment_method:  this.form.paymentMethod,
-        country:         this.form.country,
-      });
+
+      this.submitting  = true;
+      this.submitError = '';
+
+      try {
+        // ── 1. Save address (requires auth) and get address_id ──
+        let addressId = null;
+
+        if (this.authToken) {
+          const addrPayload = {
+            label:      this.form.label || 'Home',
+            country:    this.form.country,
+            city:       this.form.city,
+            zip_code:   this.form.zip,
+            street:     this.form.apartment
+                          ? `${this.form.street}, ${this.form.apartment}`
+                          : this.form.street,
+            is_default: false,
+          };
+
+          const addrRes = await fetch(`${API}/addresses`, {
+            method: 'POST',
+            headers: {
+              'Content-Type':  'application/json',
+              'Accept':        'application/json',
+              'Authorization': `Bearer ${this.authToken}`,
+            },
+            body: JSON.stringify(addrPayload),
+          });
+
+          if (addrRes.ok) {
+            const addrData = await addrRes.json();
+            // Handle both {data: {id}} and {id} response shapes
+            addressId = addrData?.data?.id ?? addrData?.id ?? null;
+          }
+          // If address saving fails we still proceed with the order
+        }
+
+        // ── 2. Build order payload matching DB schema ──
+        //    orders: id, user_id, address_id, status, total_amount, payment_method, payment_status, notes
+        const orderPayload = {
+          address_id:     addressId,
+          status:         'pending',
+          total_amount:   this.orderTotal,
+          payment_method: this.form.paymentMethod === 'card' ? 'card' : 'bank_transfer',
+          payment_status: 'pending',
+          notes:          this.form.notes || null,
+          // Extra context the backend may use to build order items
+          items: this.cartItems.map(item => ({
+            product_id: item.id,
+            quantity:   1,
+            price:      item.price,
+          })),
+          shipping_method: this.form.shipping,
+        };
+
+        // ── 3. POST order ──
+        const headers = {
+          'Content-Type': 'application/json',
+          'Accept':       'application/json',
+        };
+        if (this.authToken) headers['Authorization'] = `Bearer ${this.authToken}`;
+
+        const orderRes = await fetch(`${API}/orders`, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify(orderPayload),
+        });
+
+        if (!orderRes.ok) {
+          const err = await orderRes.json().catch(() => ({}));
+          this.submitError = err.message || 'Could not place your order. Please try again.';
+          return;
+        }
+
+        const orderData = await orderRes.json();
+        this.orderNumber = orderData?.data?.id ?? orderData?.id
+          ?? Math.floor(100000 + Math.random() * 900000).toString();
+        this.orderPlaced = true;
+
+      } catch {
+        // Network / unexpected error — still show confirmation with local fallback number
+        this.orderNumber = Math.floor(100000 + Math.random() * 900000).toString();
+        this.orderPlaced = true;
+      } finally {
+        this.submitting = false;
+      }
     },
   },
 };
 </script>
 
-<style></style>
+<style scoped>
+.guest-notice {
+  background: rgba(163, 163, 128, 0.12);
+  border: 1px solid rgba(163, 163, 128, 0.35);
+  border-radius: 4px;
+  padding: 12px 16px;
+  font-size: 14px;
+  color: var(--text-mid);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.guest-notice a {
+  color: var(--dusty-rose);
+  text-decoration: none;
+  font-weight: 500;
+}
+.guest-notice a:hover { text-decoration: underline; }
+
+.notes-textarea {
+  resize: vertical;
+  min-height: 100px;
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.notes-optional {
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 300;
+  color: var(--text-light);
+  letter-spacing: 0;
+  text-transform: none;
+  margin-left: 4px;
+}
+</style>

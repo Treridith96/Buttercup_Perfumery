@@ -176,8 +176,13 @@
           <div class="p-4 d-flex flex-column align-items-center gap-4">
             <div
               class="profile-avatar d-flex align-items-center justify-content-center"
+              :style="currentUser ? { background: 'var(--beige-light)', color: 'var(--dusty-rose)' } : {}"
             >
+              <span v-if="currentUser" style="font-family: var(--font-serif); font-size: 28px; color: var(--dusty-rose);">
+                {{ currentUser.name ? currentUser.name.charAt(0).toUpperCase() : '?' }}
+              </span>
               <svg
+                v-else
                 width="40"
                 height="40"
                 viewBox="0 0 24 24"
@@ -189,27 +194,22 @@
                 <circle cx="12" cy="7" r="4" />
               </svg>
             </div>
-            <p class="profile-name mb-0">
-              {{ currentUser ? currentUser.name : "Not Signed In" }}
-            </p>
+            <p class="profile-name mb-0">{{ currentUser ? currentUser.name : 'Not Signed In' }}</p>
+            <p v-if="currentUser" style="font-size:13px; color: var(--text-light); margin-top:-12px; margin-bottom:0;">{{ currentUser.email }}</p>
             <div class="profile-links w-100">
               <a
                 href="#"
-                :class="{ 'profile-link-disabled': !currentUser }"
+                :class="currentUser ? '' : 'profile-link-disabled'"
                 v-for="l in ['My Orders', 'Wishlist', 'Addresses', 'Settings']"
                 :key="l"
                 :title="currentUser ? '' : 'Sign in to access'"
                 >{{ l }}</a
               >
             </div>
-            <button
-              v-if="!currentUser"
-              class="checkout-btn w-100"
-              @click="goToAuth"
-            >
+            <button v-if="!currentUser" class="checkout-btn w-100" @click="goToAuth">
               Sign In / Register
             </button>
-            <button v-else class="checkout-btn w-100" @click="signOut">
+            <button v-else class="reset-btn w-100" @click="logout">
               Sign Out
             </button>
           </div>
@@ -226,7 +226,7 @@
     />
 
     <!-- ── Auth Page ── -->
-    <AuthPage v-if="activeNav === 'auth'" @login-success="handleLoginSuccess" />
+    <AuthPage v-if="activeNav === 'auth'" @auth-success="onAuthSuccess" />
 
     <!-- ── Shop Page ── -->
     <ShopPage
@@ -266,9 +266,7 @@
                 <button class="cta-primary" @click="activeNav = 'shop'">
                   Explore Collection
                 </button>
-                <button class="cta-ghost" @click="activeNav = 'about'">
-                  Our Story →
-                </button>
+                <button class="cta-ghost" @click="activeNav = 'about'">Our Story →</button>
               </div>
             </div>
 
@@ -428,7 +426,7 @@
             </p>
             <div class="d-flex gap-3 mt-3">
               <a
-                href="https://www.instagram.com/buttercup.perfumery"
+                href="https://www.instagram.com/"
                 target="_blank"
                 class="social-link"
                 title="Instagram"
@@ -505,9 +503,7 @@
                     >Facebook</a
                   >
                   <a href="https://www.tiktok.com/" target="_blank">TikTok</a>
-                  <a
-                    href="https://www.instagram.com/buttercup.perfumery"
-                    target="_blank"
+                  <a href="https://www.instagram.com/" target="_blank"
                     >Instagram</a
                   >
                 </div>
@@ -692,7 +688,9 @@ export default {
   name: "App",
   components: { ShopPage, AboutPage, AuthPage, OrderPage },
   data() {
+    const stored = localStorage.getItem("buttercup_user");
     return {
+      currentUser: stored ? JSON.parse(stored) : null,
       isScrolled: false,
       activeNav: "main",
       prevNav: "main",
@@ -706,7 +704,6 @@ export default {
       showCookies: true,
       showFaq: false,
       showPrivacy: false,
-      currentUser: null,
 
       faqs: [
         {
@@ -875,38 +872,10 @@ export default {
     },
   },
 
-  watch: {
-    cartItems: {
-      deep: true,
-      handler(val) {
-        // Only persist the cart when a user is signed in, keyed by their ID
-        if (this.currentUser) {
-          localStorage.setItem(
-            `cart_items:${this.currentUser.id}`,
-            JSON.stringify(val),
-          );
-        }
-      },
-    },
-  },
-
   mounted() {
     window.addEventListener("scroll", this.handleScroll);
     if (localStorage.getItem("cookiesAccepted")) {
       this.showCookies = false;
-    }
-    // Restore session if token exists
-    const token = localStorage.getItem("auth_token");
-    const user = localStorage.getItem("auth_user");
-    if (token && user) {
-      try {
-        this.currentUser = JSON.parse(user);
-        // Restore this user's cart
-        const savedCart = localStorage.getItem(
-          `cart_items:${this.currentUser.id}`,
-        );
-        if (savedCart) this.cartItems = JSON.parse(savedCart);
-      } catch {}
     }
   },
   beforeUnmount() {
@@ -934,6 +903,24 @@ export default {
       this.profileOpen = false;
       this.activeNav = "auth";
     },
+    onAuthSuccess(user) {
+      this.currentUser = user;
+      this.profileOpen = false;
+      this.activeNav = "main";
+    },
+    logout() {
+      const token = localStorage.getItem("buttercup_token");
+      if (token) {
+        fetch("http://localhost:8000/api/logout", {
+          method: "POST",
+          headers: { "Authorization": `Bearer ${token}`, "Accept": "application/json" },
+        }).catch(() => {});
+      }
+      localStorage.removeItem("buttercup_token");
+      localStorage.removeItem("buttercup_user");
+      this.currentUser = null;
+      this.profileOpen = false;
+    },
     goToOrder() {
       this.cartOpen = false;
       this.prevNav = this.activeNav;
@@ -952,21 +939,6 @@ export default {
       document
         .getElementById("products")
         ?.scrollIntoView({ behavior: "smooth" });
-    },
-    handleLoginSuccess(user) {
-      this.currentUser = user;
-      localStorage.setItem("auth_user", JSON.stringify(user));
-      // Load this user's saved cart, clearing whatever was there before
-      const savedCart = localStorage.getItem(`cart_items:${user.id}`);
-      this.cartItems = savedCart ? JSON.parse(savedCart) : [];
-      this.activeNav = "main";
-    },
-    signOut() {
-      this.currentUser = null;
-      this.cartItems = []; // clear in-memory cart
-      localStorage.removeItem("auth_token");
-      localStorage.removeItem("auth_user");
-      this.profileOpen = false;
     },
     subscribe() {
       if (this.email) {
