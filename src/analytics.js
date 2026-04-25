@@ -25,13 +25,16 @@ const PING_ENDPOINT = `${API_URL}/analytics/ping`;
 const HEARTBEAT_INTERVAL_MS = 30 * 1000;
 
 // Session persistence:
-// - localStorage so refreshing / closing+reopening the tab keeps the same session.
-// - A new session_id is minted when the user has been idle longer than SESSION_TIMEOUT_MIN
-//   (standard web-analytics behavior, e.g. Google Analytics default = 30 min).
-const SESSION_ID_KEY       = 'buttercup_session_id';
-const SESSION_ACTIVITY_KEY = 'buttercup_session_last_activity';
-const SESSION_TIMEOUT_MIN  = 30;
-const SESSION_TIMEOUT_MS   = SESSION_TIMEOUT_MIN * 60 * 1000;
+// - sessionStorage is TAB-SCOPED: the id lives as long as the tab/window is open
+//   and is automatically cleared when the tab closes. This matches the rule
+//   "session starts when the page is opened, ends when it's closed" — reopening
+//   the site always mints a fresh session_id.
+// - Navigating between routes (/shop, /about, /main…) within the same tab keeps
+//   the same id because sessionStorage survives in-page navigation and reloads.
+// - "Is this a returning visitor?" is decided server-side by IP+user match, so
+//   reopening within 30 minutes still counts as the same visitor, just a new
+//   session — which is what the user asked for.
+const SESSION_ID_KEY = 'buttercup_session_id';
 
 /* ─── session id ─────────────────────────────────────────────────────── */
 
@@ -47,17 +50,11 @@ function generateSessionId() {
 
 function getSessionId() {
     try {
-        const now      = Date.now();
-        const stored   = localStorage.getItem(SESSION_ID_KEY);
-        const lastSeen = parseInt(localStorage.getItem(SESSION_ACTIVITY_KEY) || '0', 10);
-        const expired  = !lastSeen || (now - lastSeen) > SESSION_TIMEOUT_MS;
+        const stored = sessionStorage.getItem(SESSION_ID_KEY);
+        if (stored) return stored;
 
-        let id = stored;
-        if (!id || expired) {
-            id = generateSessionId();
-            localStorage.setItem(SESSION_ID_KEY, id);
-        }
-        localStorage.setItem(SESSION_ACTIVITY_KEY, String(now));
+        const id = generateSessionId();
+        sessionStorage.setItem(SESSION_ID_KEY, id);
         return id;
     } catch {
         // Private-mode / storage-disabled fallback — regenerate per call.
