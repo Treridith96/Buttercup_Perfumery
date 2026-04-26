@@ -9,7 +9,7 @@
         <a
           class="navbar-brand buttercup-brand"
           href="#"
-          @click.prevent="activeNav = 'main'"
+          @click.prevent="goTo('main')"
         >
           <span class="logo-mark">✦</span>
           <span class="logo-text">BUTTERCUP</span>
@@ -33,10 +33,7 @@
                 class="nav-link buttercup-link"
                 :class="{ active: activeNav === item.key }"
                 href="#"
-                @click.prevent="
-                  activeNav = item.key;
-                  mobileMenuOpen = false;
-                "
+                @click.prevent="goTo(item.key)"
                 >{{ item.label }}</a
               >
             </li>
@@ -176,8 +173,13 @@
           <div class="p-4 d-flex flex-column align-items-center gap-4">
             <div
               class="profile-avatar d-flex align-items-center justify-content-center"
+              :style="currentUser ? { background: 'var(--beige-light)', color: 'var(--dusty-rose)' } : {}"
             >
+              <span v-if="currentUser" style="font-family: var(--font-serif); font-size: 28px; color: var(--dusty-rose);">
+                {{ currentUser.name ? currentUser.name.charAt(0).toUpperCase() : '?' }}
+              </span>
               <svg
+                v-else
                 width="40"
                 height="40"
                 viewBox="0 0 24 24"
@@ -189,19 +191,24 @@
                 <circle cx="12" cy="7" r="4" />
               </svg>
             </div>
-            <p class="profile-name mb-0">Not Signed In</p>
+            <p class="profile-name mb-0">{{ currentUser ? currentUser.name : 'Not Signed In' }}</p>
+            <p v-if="currentUser" style="font-size:13px; color: var(--text-light); margin-top:-12px; margin-bottom:0;">{{ currentUser.email }}</p>
             <div class="profile-links w-100">
               <a
                 href="#"
-                class="profile-link-disabled"
-                v-for="l in ['My Orders', 'Wishlist', 'Addresses', 'Settings']"
-                :key="l"
-                title="Sign in to access"
-                >{{ l }}</a
+                v-for="l in profileLinks"
+                :key="l.route"
+                :class="currentUser ? '' : 'profile-link-disabled'"
+                :title="currentUser ? '' : 'Sign in to access'"
+                @click.prevent="openProfileLink(l.route)"
+                >{{ l.label }}</a
               >
             </div>
-            <button class="checkout-btn w-100" @click="goToAuth">
+            <button v-if="!currentUser" class="checkout-btn w-100" @click="goToAuth">
               Sign In / Register
+            </button>
+            <button v-else class="reset-btn w-100" @click="logout">
+              Sign Out
             </button>
           </div>
         </div>
@@ -213,21 +220,65 @@
       v-if="activeNav === 'order'"
       :cart-items="cartItems"
       :cart-total="cartTotal"
-      @go-back="activeNav = prevNav"
+      @go-back="leaveOrder"
+      @go-auth="goToAuth"
+      @order-placed="onOrderPlaced"
     />
 
     <!-- ── Auth Page ── -->
-    <AuthPage v-if="activeNav === 'auth'" />
+    <AuthPage v-if="activeNav === 'auth'" @auth-success="onAuthSuccess" />
 
     <!-- ── Shop Page ── -->
     <ShopPage
       v-if="activeNav === 'shop'"
       :products="products"
+      :wishlist-ids="wishlistIds"
       @add-to-cart="addToCart"
+      @wishlist-toggle="toggleWishlist"
     />
 
     <!-- ── About Page ── -->
     <AboutPage v-if="activeNav === 'about'" />
+
+    <!-- ── My Account: Orders ── -->
+    <AccountOrders
+      v-if="activeNav === 'account-orders'"
+      @go-auth="goToAuth"
+      @go-shop="goTo('shop')"
+      @logout="logout"
+    />
+
+    <!-- ── My Account: Wishlist ── -->
+    <AccountWishlist
+      v-if="activeNav === 'account-wishlist'"
+      @go-auth="goToAuth"
+      @go-shop="goTo('shop')"
+      @logout="logout"
+      @add-to-cart="addToCart"
+      @wishlist-changed="onWishlistChanged"
+    />
+
+    <!-- ── My Account: Addresses ── -->
+    <AccountAddresses
+      v-if="activeNav === 'account-addresses'"
+      @go-auth="goToAuth"
+      @logout="logout"
+    />
+
+    <!-- ── My Account: Payment Methods ── -->
+    <AccountPaymentMethods
+      v-if="activeNav === 'account-payment-methods'"
+      @go-auth="goToAuth"
+      @logout="logout"
+    />
+
+    <!-- ── My Account: Settings ── -->
+    <AccountSettings
+      v-if="activeNav === 'account-settings'"
+      @go-auth="goToAuth"
+      @logout="logout"
+      @user-updated="onUserUpdated"
+    />
 
     <!-- ── Frontpage ── -->
     <template v-if="activeNav === 'main'">
@@ -254,10 +305,10 @@
               <div
                 class="d-flex flex-wrap gap-3 justify-content-center justify-content-lg-start"
               >
-                <button class="cta-primary" @click="activeNav = 'shop'">
+                <button class="cta-primary" @click="goTo('shop')">
                   Explore Collection
                 </button>
-                <button class="cta-ghost">Our Story →</button>
+                <button class="cta-ghost" @click="goTo('about')">Our Story →</button>
               </div>
             </div>
 
@@ -323,7 +374,7 @@
                 dawn, Atlas cedar forests, Calabrian bergamot groves — to
                 capture essences that speak of landscape and memory.
               </p>
-              <button class="cta-primary light" @click="activeNav = 'about'">
+              <button class="cta-primary light" @click="goTo('about')">
                 Discover Our Process
               </button>
             </div>
@@ -478,10 +529,10 @@
               <div class="col-6 col-md-4">
                 <div class="fl-group d-flex flex-column gap-2">
                   <h4>Shop</h4>
-                  <a href="#" @click.prevent="activeNav = 'shop'"
+                  <a href="#" @click.prevent="goTo('shop')"
                     >All Fragrances</a
                   >
-                  <a href="#" @click.prevent="activeNav = 'shop'"
+                  <a href="#" @click.prevent="goTo('shop')"
                     >Collections</a
                   >
                 </div>
@@ -489,7 +540,7 @@
               <div class="col-6 col-md-4">
                 <div class="fl-group d-flex flex-column gap-2">
                   <h4>Company</h4>
-                  <a href="#" @click.prevent="activeNav = 'about'">Our Story</a>
+                  <a href="#" @click.prevent="goTo('about')">Our Story</a>
                   <a href="https://www.facebook.com/" target="_blank"
                     >Facebook</a
                   >
@@ -674,16 +725,35 @@ import ShopPage from "./components/ShopPage.vue";
 import AboutPage from "./components/AboutPage.vue";
 import AuthPage from "./components/AuthPage.vue";
 import OrderPage from "./components/OrderPage.vue";
-import analytics from "./analytics.js";
+import AccountOrders from "./components/account/AccountOrders.vue";
+import AccountWishlist from "./components/account/AccountWishlist.vue";
+import AccountAddresses from "./components/account/AccountAddresses.vue";
+import AccountPaymentMethods from "./components/account/AccountPaymentMethods.vue";
+import AccountSettings from "./components/account/AccountSettings.vue";
+import { getApiBase } from "./config.js";
+import { fetchProducts } from "./products.js";
 
 export default {
   name: "App",
-  components: { ShopPage, AboutPage, AuthPage, OrderPage },
+  components: {
+    ShopPage,
+    AboutPage,
+    AuthPage,
+    OrderPage,
+    AccountOrders,
+    AccountWishlist,
+    AccountAddresses,
+    AccountPaymentMethods,
+    AccountSettings,
+  },
   data() {
+    const stored = localStorage.getItem("buttercup_user");
     return {
+      currentUser: stored ? JSON.parse(stored) : null,
       isScrolled: false,
-      activeNav: "main",
-      prevNav: "main",
+      // `activeNav` is no longer kept in component state — see the computed
+      // below. It's derived from `route.name` so URL changes (browser back,
+      // direct links, history nav) drive the visible section automatically.
       cartOpen: false,
       profileOpen: false,
       mobileMenuOpen: false,
@@ -729,6 +799,16 @@ export default {
         { key: "about", label: "About" },
       ],
 
+      // Account drawer links — keep `route` aligned with router/index.js
+      // route names so openProfileLink() can call goTo() unchanged.
+      profileLinks: [
+        { route: "account-orders",          label: "My Orders"        },
+        { route: "account-wishlist",        label: "Wishlist"         },
+        { route: "account-addresses",       label: "Addresses"        },
+        { route: "account-payment-methods", label: "Payment Methods"  },
+        { route: "account-settings",        label: "Settings"         },
+      ],
+
       bottleFlip: [],
 
       featureCards: [
@@ -738,82 +818,23 @@ export default {
         { icon: "🪷", name: "Iris Pallida", origin: "Florence, Italy" },
       ],
 
-      products: [
-        {
-          id: 1,
-          name: "Forêt Profonde",
-          shortName: "FP",
-          family: "Woody · Mossy",
-          desc: "Vetiver, Atlas cedarwood, and oakmoss. A walk through ancient forest after rain.",
-          price: 185,
-          category: 7,
-          volume: "50ml EDP",
-          notes: ["🌿 Vetiver", "🪵 Cedar", "🌱 Oakmoss"],
-          bgColor: "linear-gradient(135deg,#c5c9b0,#9c9f88)",
-          bottleColor: "#7a7d5e",
-          liquidColor: "#5a5c3a",
-          capColor: "#4a4c2a",
-          color: "#9C9F88",
-          icon: "🌿",
-        },
-        {
-          id: 2,
-          name: "Terra Bruciata",
-          shortName: "TB",
-          family: "Earthy · Spicy",
-          desc: "Burnt sienna clay, labdanum, cardamom. The warmth of sun-baked earth.",
-          price: 210,
-          volume: "50ml EDP",
-          rating: 4.8,
-          notes: ["🌶 Cardamom", "🍂 Labdanum", "🪨 Amber"],
-          bgColor: "linear-gradient(135deg,#c8896a,#a4623e)",
-          bottleColor: "#8c4a2a",
-          liquidColor: "#7a3a1a",
-          capColor: "#5a2a0a",
-          color: "#A4623E",
-          icon: "🌶",
-        },
-        {
-          id: 3,
-          name: "Lumière Fauve",
-          shortName: "LF",
-          family: "Floral · Golden",
-          desc: "Mimosa, golden iris, and warm musk. Afternoon light through gauze curtains.",
-          price: 165,
-          volume: "50ml EDP",
-          rating: 4.7,
-          notes: ["🌼 Mimosa", "🪷 Iris", "✨ Musk"],
-          bgColor: "linear-gradient(135deg,#e8d5b0,#cfb586)",
-          bottleColor: "#b89560",
-          liquidColor: "#a08040",
-          capColor: "#7a6030",
-          color: "#CFB586",
-          icon: "🌼",
-        },
-        {
-          id: 4,
-          name: "Silence Blanc",
-          shortName: "SB",
-          family: "Clean · Powdery",
-          desc: "White musk, rice powder, and neroli. The scent of nothing and everything.",
-          price: 145,
-          volume: "50ml EDP",
-          rating: 4.9,
-          notes: ["🌸 Neroli", "🕊 Musk", "🌾 Rice"],
-          bgColor: "linear-gradient(135deg,#f5f0e5,#ede5d0)",
-          bottleColor: "#d5cdb8",
-          liquidColor: "#c0b89a",
-          capColor: "#a09878",
-          color: "#F2EDDE",
-          icon: "🌸",
-        },
-      ],
+      // Populated from the Laravel catalog in created() — see fetchProducts
+      // in src/products.js. Stays empty if the API is unreachable; the
+      // ShopPage's existing empty-state takes over in that case.
+      products: [],
+
+      // List of product ids the signed-in user has on their wishlist.
+      // Owned at the App level so the heart-icon state on ShopPage is
+      // always consistent with what /account/wishlist shows. Loaded once
+      // in created() when a token is present and updated optimistically
+      // by toggleWishlist().
+      wishlistIds: [],
 
       testimonials: [
         {
           id: 1,
           text: "Forêt Profonde is the most transportive scent I've ever worn. I feel like I'm wandering through an ancient forest every time.",
-          name: "Margot L.",
+          name: "Margot R.",
           product: "Forêt Profonde",
           initial: "M",
           color: "#9c9f88",
@@ -854,6 +875,12 @@ export default {
   },
 
   computed: {
+    // Single source of truth for the visible section. The template still uses
+    // `activeNav === 'shop'` etc. but the value is now driven entirely by the
+    // current route — pushing a new route re-renders the right section.
+    activeNav() {
+      return this.$route?.name || "main";
+    },
     cartCount() {
       return this.cartItems.length;
     },
@@ -862,33 +889,25 @@ export default {
     },
   },
 
+  // Catalog + wishlist hydration on app boot. Errors are swallowed inside
+  // each helper so a misconfigured endpoint never crashes the shell — the
+  // worst case is empty products / empty hearts, never a blank page.
+  async created() {
+    this.products = await fetchProducts();
+    if (this.currentUser) {
+      await this.loadWishlistIds();
+    }
+  },
+
   mounted() {
     window.addEventListener("scroll", this.handleScroll);
     if (localStorage.getItem("cookiesAccepted")) {
       this.showCookies = false;
     }
-    // Initial pageview + start time tracker for the first page
-    analytics.trackPageview("/" + this.activeNav);
-    this._stopTimeTracker = analytics.startTimeTracker("/" + this.activeNav);
-    // Heartbeat keeps this session in the "active now" bucket while the tab is visible.
-    this._stopHeartbeat = analytics.startHeartbeat();
   },
   beforeUnmount() {
     window.removeEventListener("scroll", this.handleScroll);
     clearInterval(this.carouselTimer);
-    if (this._stopTimeTracker) this._stopTimeTracker();
-    if (this._stopHeartbeat) this._stopHeartbeat();
-  },
-
-  watch: {
-    activeNav(newVal, oldVal) {
-      if (newVal === oldVal) return;
-      // Stop + flush timer for the previous "page"
-      if (this._stopTimeTracker) this._stopTimeTracker();
-      // Fire pageview for the new "page"
-      analytics.trackPageview("/" + newVal);
-      this._stopTimeTracker = analytics.startTimeTracker("/" + newVal);
-    },
   },
 
   methods: {
@@ -907,34 +926,163 @@ export default {
       this.profileOpen = !this.profileOpen;
       this.cartOpen = false;
     },
+    // Central nav helper. All template clicks that used to write
+    // `activeNav = 'foo'` now go through here so the URL stays in sync.
+    goTo(name) {
+      this.mobileMenuOpen = false;
+      // Avoid NavigationDuplicated warnings when the user clicks the active
+      // section in the navbar.
+      if (this.$route?.name !== name) {
+        this.$router.push({ name });
+      }
+    },
     goToAuth() {
       this.profileOpen = false;
-      this.activeNav = "auth";
+      this.goTo("auth");
+    },
+    onAuthSuccess(user) {
+      this.currentUser = user;
+      this.profileOpen = false;
+      // Pull the now-signed-in user's wishlist so hearts in the shop
+      // reflect their saved items the moment they navigate back.
+      this.loadWishlistIds();
+      this.goTo("main");
+    },
+    // Profile-drawer link click. Closes the drawer first so the underlying
+    // page change isn't hidden behind the slide-in panel, then routes to
+    // the requested account view. Guests get bumped to /login because
+    // every account view emits the same go-auth event anyway.
+    openProfileLink(routeName) {
+      this.profileOpen = false;
+      if (!this.currentUser) {
+        this.goTo("auth");
+        return;
+      }
+      this.goTo(routeName);
+    },
+    // Settings page emits this after a successful PUT /me — refresh the
+    // header avatar / drawer name without forcing a hard reload.
+    onUserUpdated(user) {
+      this.currentUser = user;
+    },
+    // AccountWishlist emits this after add/remove so the heart icons on
+    // /shop stay in sync with the wishlist page even when the user
+    // navigates back without a full reload.
+    onWishlistChanged(productIds) {
+      this.wishlistIds = Array.isArray(productIds) ? productIds : [];
+    },
+    // OrderPage emits this after a successful checkout. Empty the cart
+    // so the next session starts clean — leaving items lying around is
+    // how you end up with accidental duplicate orders.
+    onOrderPlaced() {
+      this.cartItems = [];
+      this.cartOpen = false;
+    },
+    logout() {
+      const token = localStorage.getItem("buttercup_token");
+      if (token) {
+        // Best-effort revoke on the server. We swallow errors because the
+        // local clear below is what actually signs the user out client-side —
+        // server-side cleanup just frees the token row.
+        fetch(`${getApiBase()}/logout`, {
+          method: "POST",
+          headers: { "Authorization": `Bearer ${token}`, "Accept": "application/json" },
+        }).catch(() => {});
+      }
+      localStorage.removeItem("buttercup_token");
+      localStorage.removeItem("buttercup_user");
+      this.currentUser = null;
+      this.wishlistIds = [];
+      this.profileOpen = false;
     },
     goToOrder() {
       this.cartOpen = false;
-      this.prevNav = this.activeNav;
-      this.activeNav = "order";
-      // Checkout intent (button click) — pageview for /order fires via watcher
-      analytics.trackClick(".checkout-btn", {
-        intent: "begin_checkout",
-        item_count: this.cartItems.length,
-        total: this.cartTotal,
-      });
+      this.goTo("order");
+    },
+    // Used by OrderPage's @go-back — prefer real browser history so the user
+    // returns to wherever they came from (cart-from-shop, cart-from-home,
+    // direct-checkout-link). Fall back to home if there's no history entry.
+    leaveOrder() {
+      if (window.history.length > 1) {
+        this.$router.back();
+      } else {
+        this.goTo("main");
+      }
     },
     toggleSearch() {},
     addToCart(p) {
       this.cartItems.push({ ...p });
       this.cartOpen = true;
-      analytics.trackAddToCart(p.id, { name: p.name, price: p.price });
+    },
+    // Load the signed-in user's wishlist as a flat array of product ids.
+    // Done once on app boot + after login. Failures are silent — a stale
+    // cache of [] just means hearts render empty until the user retries.
+    async loadWishlistIds() {
+      const token = localStorage.getItem("buttercup_token");
+      if (!token) {
+        this.wishlistIds = [];
+        return;
+      }
+      try {
+        const res = await fetch(`${getApiBase()}/wishlist`, {
+          headers: {
+            Accept: "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+        });
+        if (!res.ok) return;
+        const json = await res.json();
+        const items = Array.isArray(json) ? json : json.data ?? [];
+        this.wishlistIds = items.map((x) => x.product_id);
+      } catch {
+        // Network error — leave existing IDs in place.
+      }
+    },
+    // Heart click → optimistic toggle. We update the local list first so
+    // the icon flips instantly, then reconcile with the server. On failure
+    // we revert. Guests get bumped to /login because the API would 401.
+    async toggleWishlist(product) {
+      if (!this.currentUser) {
+        this.goToAuth();
+        return;
+      }
+      const token = localStorage.getItem("buttercup_token");
+      if (!token) {
+        this.goToAuth();
+        return;
+      }
+
+      const id = product.id;
+      const wasWished = this.wishlistIds.includes(id);
+      // Optimistic update
+      this.wishlistIds = wasWished
+        ? this.wishlistIds.filter((x) => x !== id)
+        : [...this.wishlistIds, id];
+
+      try {
+        const res = await fetch(`${getApiBase()}/wishlist/${id}`, {
+          method: wasWished ? "DELETE" : "POST",
+          headers: {
+            Accept: "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+        });
+        if (!res.ok) {
+          // Roll back the optimistic update if the server disagreed.
+          this.wishlistIds = wasWished
+            ? [...this.wishlistIds, id]
+            : this.wishlistIds.filter((x) => x !== id);
+        }
+      } catch {
+        // Network error — revert too.
+        this.wishlistIds = wasWished
+          ? [...this.wishlistIds, id]
+          : this.wishlistIds.filter((x) => x !== id);
+      }
     },
     removeFromCart(id) {
       const i = this.cartItems.findIndex((x) => x.id === id);
-      if (i !== -1) {
-        const removed = this.cartItems[i];
-        this.cartItems.splice(i, 1);
-        analytics.trackRemoveFromCart(id, { name: removed?.name });
-      }
+      if (i !== -1) this.cartItems.splice(i, 1);
     },
     scrollToProducts() {
       document

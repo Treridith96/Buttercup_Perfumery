@@ -71,7 +71,13 @@
                 <label for="rememberMe" class="remember-label">Remember me</label>
               </div>
 
-              <button class="checkout-btn w-100 mb-4" @click="submitLogin">Sign In</button>
+              <p class="field-error text-center mb-3" v-if="submitError && activeTab === 'login'">{{ submitError }}</p>
+
+              <button
+                class="checkout-btn w-100 mb-4"
+                @click="submitLogin"
+                :disabled="submitting"
+              >{{ submitting ? 'Signing in…' : 'Sign In' }}</button>
 
               <p class="auth-switch text-center">
                 Don't have an account?
@@ -172,7 +178,13 @@
                 </label>
               </div>
 
-              <button class="checkout-btn w-100 mb-4" @click="submitRegister">Create Account</button>
+              <p class="field-error text-center mb-3" v-if="submitError && activeTab === 'register'">{{ submitError }}</p>
+
+              <button
+                class="checkout-btn w-100 mb-4"
+                @click="submitRegister"
+                :disabled="submitting"
+              >{{ submitting ? 'Creating account…' : 'Create Account' }}</button>
 
               <p class="auth-switch text-center">
                 Already have an account?
@@ -196,9 +208,11 @@
 </template>
 
 <script>
+import { getApiBase } from '@/config.js';
+
 export default {
   name: 'AuthPage',
-  emits: ['go-back'],
+  emits: ['go-back', 'auth-success'],
   data() {
     return {
       activeTab: 'login',
@@ -206,11 +220,13 @@ export default {
       showRegPassword: false,
       showRegConfirm: false,
       successMessage: '',
+      submitError: '',
+      submitting: false,
 
       login: { email: '', password: '', remember: false },
       loginErrors: {},
 
-      register: { firstName: '', lastName: '', name: this.firstName+this.lastName ,email: '', password: '', confirm: '', agreed: false },
+      register: { firstName: '', lastName: '', email: '', password: '', confirm: '', agreed: false },
       registerErrors: {},
     };
   },
@@ -233,58 +249,145 @@ export default {
     },
   },
   methods: {
-    submitLogin() {
+    /**
+     * Persist the auth token + user object so that:
+     *   - App.vue's data() can pre-populate `currentUser` on next page load
+     *   - OrderPage.vue can pre-fill the checkout form and attach the bearer
+     *     token to /api/orders + /api/addresses requests
+     *
+     * The keys (`buttercup_token`, `buttercup_user`) are the convention
+     * already used elsewhere — keeping them aligned avoids a stale-state bug
+     * where login succeeds but the rest of the app thinks you're a guest.
+     *
+     * Note: "Remember me" is currently a no-op visually-only. We always use
+     * localStorage so the user survives a browser restart, which is what
+     * the rest of the app expects. Switch to sessionStorage here if we ever
+     * teach App.vue + OrderPage to also read sessionStorage.
+     */
+    persistAuth(token, user) {
+      try {
+        localStorage.setItem('buttercup_token', token);
+        localStorage.setItem('buttercup_user', JSON.stringify(user));
+      } catch {
+        // Storage can be disabled (private mode, quota). Token still works
+        // for the current tab via the emitted event; user re-logs in after
+        // a hard refresh. Better than crashing the form.
+      }
+    },
+
+    /**
+     * Pull the human-readable error out of a Laravel validation / auth response.
+     * Falls back to a generic Hungarian message so users don't see "undefined".
+     */
+    extractError(payload, status) {
+      if (status === 429) return 'Túl sok próbálkozás. Kérlek várj egy percet.';
+      if (payload?.message) return payload.message;
+      if (payload?.errors) {
+        const first = Object.values(payload.errors).flat()[0];
+        if (first) return first;
+      }
+      return 'Ismeretlen hiba történt. Próbáld újra később.';
+    },
+
+    async submitLogin() {
       this.loginErrors = {};
+      this.submitError = '';
+      this.successMessage = '';
+
       if (!this.login.email)    this.loginErrors.email    = 'Email is required.';
       else if (!/\S+@\S+\.\S+/.test(this.login.email)) this.loginErrors.email = 'Please enter a valid email.';
       if (!this.login.password) this.loginErrors.password = 'Password is required.';
       if (Object.keys(this.loginErrors).length) return;
-      fetch("http://localhost:8000/api/login",{
-        method:"POST",
-        headers: {
-          "Content-type": "application/json",
-          "Accept": "application/json"
-        },
-        body: JSON.stringify({
-          email:this.login.email,
-          password: this.login.password 
-        })
-      })
-      .then(response => response.json())
-      .then(data => console.log(data))
 
+      this.submitting = true;
+      try {
+        const response = await fetch(`${getApiBase()}/login`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Accept':       'application/json',
+          },
+          body: JSON.stringify({
+            email:    this.login.email,
+            password: this.login.password,
+          }),
+        });
+        const data = await response.json().catch(() => ({}));
 
-      this.successMessage = 'Signed in successfully. Welcome back!';
+        if (!response.ok) {
+          this.submitError = this.extractError(data, response.status);
+          return;
+        }
+
+        if (data.token && data.user) this.persistAuth(data.token, data.user);
+        this.successMessage = 'Signed in successfully. Welcome back!';
+        // App.vue's onAuthSuccess(user) takes the user object directly —
+        // not a wrapper — so callers can do `this.currentUser = user;` cleanly.
+        this.$emit('auth-success', data.user);
+      } catch {
+        // Network / CORS / DNS — never expose the raw error, just surface a
+        // useful message in the user's language.
+        this.submitError = 'Nem sikerült elérni a szervert. Ellenőrizd az internetkapcsolatot.';
+      } finally {
+        this.submitting = false;
+      }
     },
-    submitRegister() {
+
+    async submitRegister() {
       this.registerErrors = {};
+      this.submitError = '';
+      this.successMessage = '';
+
       if (!this.register.firstName) this.registerErrors.firstName = 'First name is required.';
       if (!this.register.lastName)  this.registerErrors.lastName  = 'Last name is required.';
       if (!this.register.email)     this.registerErrors.email     = 'Email is required.';
       else if (!/\S+@\S+\.\S+/.test(this.register.email)) this.registerErrors.email = 'Please enter a valid email.';
       if (!this.register.password)  this.registerErrors.password  = 'Password is required.';
-      else if (this.register.password.length < 8) this.registerErrors.password = 'Password must be at least 8 characters.';
+      // Match the API's Password::min(10)->mixedCase()->numbers()->symbols() rule
+      // client-side so users get instant feedback instead of a server round-trip.
+      else if (this.register.password.length < 10) this.registerErrors.password = 'Password must be at least 10 characters.';
+      else if (!/[a-z]/.test(this.register.password) || !/[A-Z]/.test(this.register.password))
+        this.registerErrors.password = 'Password must include upper and lower case letters.';
+      else if (!/[0-9]/.test(this.register.password))
+        this.registerErrors.password = 'Password must include a number.';
+      else if (!/[^A-Za-z0-9]/.test(this.register.password))
+        this.registerErrors.password = 'Password must include a symbol.';
       if (this.register.password !== this.register.confirm) this.registerErrors.confirm = 'Passwords do not match.';
       if (!this.register.agreed)    this.registerErrors.agreed    = true;
       if (Object.keys(this.registerErrors).length) return;
 
-      fetch ("http://localhost:8000/api/register", {
-        method: "POST",
-        headers: {
-          "Content-type": "application/json",
-          "Accept": "application/json"
-        },
-        body: JSON.stringify({
-          name: this.register.firstName + this.register.lastName,
-          email: this.register.email,
-          password: this.register.password,
-          password_confirmation: this.register.confirm
+      this.submitting = true;
+      try {
+        const response = await fetch(`${getApiBase()}/register`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Accept':       'application/json',
+          },
+          body: JSON.stringify({
+            // Space between first/last so "Sanyi Kovács" comes out right —
+            // the old code concatenated them with no separator.
+            name:                   `${this.register.firstName} ${this.register.lastName}`.trim(),
+            email:                  this.register.email,
+            password:               this.register.password,
+            password_confirmation:  this.register.confirm,
+          }),
+        });
+        const data = await response.json().catch(() => ({}));
 
-        })
-      })
-      .then(response => response.json())
-      .then(data => console.log(data))
-      this.successMessage = 'Account created! Welcome to Buttercup.';
+        if (!response.ok) {
+          this.submitError = this.extractError(data, response.status);
+          return;
+        }
+
+        if (data.token && data.user) this.persistAuth(data.token, data.user);
+        this.successMessage = 'Account created! Welcome to Buttercup.';
+        this.$emit('auth-success', data.user);
+      } catch {
+        this.submitError = 'Nem sikerült elérni a szervert. Ellenőrizd az internetkapcsolatot.';
+      } finally {
+        this.submitting = false;
+      }
     },
   },
 };

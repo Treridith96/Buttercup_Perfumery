@@ -15,10 +15,12 @@
  *   trackTimeSpent(seconds, pageUrl)
  */
 
-const API_URL     = import.meta.env.VITE_API_URL || 'http://localhost:8000/api';
-const TRACKING_KEY = import.meta.env.VITE_TRACKING_API_KEY || '';
-const ENDPOINT    = `${API_URL}/analytics/track`;
-const PING_ENDPOINT = `${API_URL}/analytics/ping`;
+import { getApiBase, getTrackingKey } from './config.js';
+
+// Resolve lazily inside send()/sendPing(): if we read these at module load
+// time, runtime injection of window.__CONFIG__ wouldn't take effect when the
+// container entrypoint rewrites /config.js between deploys.
+const endpointFor = (path) => `${getApiBase()}${path}`;
 
 // Heartbeat — keeps the session in the "active now" bucket while the page is
 // visible. Shorter than the server's 2-min active window so we never miss a beat.
@@ -65,7 +67,8 @@ function getSessionId() {
 /* ─── low-level send ─────────────────────────────────────────────────── */
 
 async function send(eventType, payload = {}) {
-    if (!TRACKING_KEY) return; // silently noop if misconfigured
+    const trackingKey = getTrackingKey();
+    if (!trackingKey) return; // silently noop if misconfigured
 
     const body = {
         session_id: getSessionId(),
@@ -78,12 +81,12 @@ async function send(eventType, payload = {}) {
     };
 
     try {
-        await fetch(ENDPOINT, {
+        await fetch(endpointFor('/analytics/track'), {
             method:  'POST',
             headers: {
                 'Content-Type':   'application/json',
                 'Accept':         'application/json',
-                'X-Tracking-Key': TRACKING_KEY,
+                'X-Tracking-Key': trackingKey,
             },
             body: JSON.stringify(body),
             // keepalive so a pageview fired during unload still goes through
@@ -163,14 +166,15 @@ export function startTimeTracker(pageUrl) {
  * last_seen_at without creating an event row. Used by the heartbeat loop.
  */
 async function sendPing() {
-    if (!TRACKING_KEY) return;
+    const trackingKey = getTrackingKey();
+    if (!trackingKey) return;
     try {
-        await fetch(PING_ENDPOINT, {
+        await fetch(endpointFor('/analytics/ping'), {
             method: 'POST',
             headers: {
                 'Content-Type':   'application/json',
                 'Accept':         'application/json',
-                'X-Tracking-Key': TRACKING_KEY,
+                'X-Tracking-Key': trackingKey,
             },
             body: JSON.stringify({ session_id: getSessionId() }),
             keepalive: true,

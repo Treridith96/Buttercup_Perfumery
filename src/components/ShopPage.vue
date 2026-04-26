@@ -96,6 +96,21 @@
             >
               <div class="product-card h-100 d-flex flex-column" @mouseenter="onProductView(product)">
                 <div class="product-img" :style="{ background: product.bgColor }">
+                  <!-- Wishlist toggle. State is owned by App.vue so the
+                       button reflects the same source of truth across the
+                       drawer + the wishlist page; we just emit and re-render. -->
+                  <button
+                    class="wishlist-toggle"
+                    :class="{ active: isWished(product.id) }"
+                    :aria-label="isWished(product.id) ? 'Remove from wishlist' : 'Save to wishlist'"
+                    @click.stop="$emit('wishlist-toggle', product)"
+                  >
+                    <svg width="16" height="16" viewBox="0 0 24 24"
+                         :fill="isWished(product.id) ? 'currentColor' : 'none'"
+                         stroke="currentColor" stroke-width="1.8">
+                      <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/>
+                    </svg>
+                  </button>
                   <div class="p-bottle">
                     <div class="pb-cap" :style="{ background: product.capColor }"></div>
                     <div class="pb-body" :style="{ background: product.bottleColor }">
@@ -142,11 +157,18 @@ import analytics from "../analytics.js";
 
 export default {
   name: 'ShopPage',
-  emits: ['add-to-cart'],
+  emits: ['add-to-cart', 'wishlist-toggle'],
   props: {
     products: {
       type: Array,
       required: true,
+    },
+    // App.vue owns the wishlist state — list of product ids the signed-in
+    // user has saved. Empty for guests; the heart button is still visible
+    // but emits the toggle event, which App.vue then routes to /login.
+    wishlistIds: {
+      type: Array,
+      default: () => [],
     },
   },
   data() {
@@ -198,6 +220,9 @@ export default {
       this.maxPrice = 300;
       this.sortBy = 'default';
     },
+    isWished(productId) {
+      return this.wishlistIds.includes(productId);
+    },
     onProductView(product) {
       // Fire one pageview per product per session — powers "top products" aggregation
       if (this.viewedProductIds.has(product.id)) return;
@@ -212,4 +237,34 @@ export default {
 };
 </script>
 
-<style></style>
+<style>
+/* Wishlist heart in the top-right of every product card. Sits over the
+ * bottle visual; uses currentColor + the .active modifier so the toggle
+ * state is just a CSS class flip (App.vue passes wishlistIds → isWished).
+ */
+.product-img { position: relative; }
+.wishlist-toggle {
+  position: absolute;
+  top: 12px; right: 12px;
+  width: 36px; height: 36px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.6);
+  background: rgba(255, 255, 255, 0.55);
+  color: var(--text-light);
+  display: inline-flex;
+  align-items: center; justify-content: center;
+  cursor: pointer;
+  backdrop-filter: blur(2px);
+  transition: background 0.2s, color 0.2s, transform 0.15s;
+  z-index: 2;
+}
+.wishlist-toggle:hover {
+  background: rgba(255, 255, 255, 0.85);
+  color: var(--dusty-rose);
+  transform: scale(1.05);
+}
+.wishlist-toggle.active {
+  color: var(--dusty-rose);
+  background: rgba(255, 255, 255, 0.9);
+}
+</style>
